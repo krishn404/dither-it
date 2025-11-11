@@ -4,6 +4,7 @@ import type React from "react"
 import { useEffect, useRef, useCallback, useState } from "react"
 import type { CanvasState } from "../dither-studio"
 import type { ImageData as AppImageData } from "@/lib/types"
+import { GPURenderer } from "@/lib/render/gpu-renderer"
 import { processImage } from "@/lib/algorithms"
 import { imageDataToCanvas, scaleCanvas } from "@/lib/utils/canvas-utils"
 
@@ -40,6 +41,8 @@ export function Canvas({
   const prevOriginalRef = useRef<ImageData | null>(null)
   const prevModeRef = useRef(canvasState.mode)
   const prevParamsRef = useRef(canvasState.params)
+  const gpuRef = useRef<GPURenderer | null>(null)
+  const [shaderSource, setShaderSource] = useState<string | null>(null)
 
   // Process image when state changes
   useEffect(() => {
@@ -80,31 +83,35 @@ export function Canvas({
       const startTime = performance.now()
 
       try {
-        // Use the source pixel buffer for processing
         const imageData = canvasState.originalImageData!.data
         const width = canvasState.originalImageData!.width
         const height = canvasState.originalImageData!.height
 
-        const paramsForProcessing = { ...canvasState.params, mode: canvasState.mode }
-        const processed = processImage(imageData, width, height, paramsForProcessing) as unknown as Uint8ClampedArray
-
-        const processedImageData: AppImageData = {
-          data: processed,
-          width,
-          height,
-        }
-
-        const processedCanvas = imageDataToCanvas(processedImageData)
-        const scaledCanvas = scaleCanvas(processedCanvas, canvasState.params.scale)
-
-        onProcessedCanvas(scaledCanvas)
-
-        // Render to canvas with GPU acceleration via requestAnimationFrame
-        if (canvasRef.current) {
-          const ctx = canvasRef.current.getContext("2d", { alpha: true })!
-          ctx.canvas.width = scaledCanvas.width
-          ctx.canvas.height = scaledCanvas.height
-          ctx.drawImage(scaledCanvas, 0, 0)
+        if (shaderSource && canvasRef.current) {
+          if (!gpuRef.current) {
+            gpuRef.current = new GPURenderer(canvasRef.current)
+          }
+          const gpu = gpuRef.current
+          gpu.loadImageData({ data: imageData, width, height } as any)
+          gpu.setProgramFromFragment(shaderSource)
+          const uniforms: any[] = []
+          Object.entries(canvasState.params as any).forEach(([key, val]) => {
+            if (typeof val === "number") uniforms.push({ name: key, type: "1f", value: val })
+          })
+          gpu.render(uniforms)
+        } else {
+          const paramsForProcessing = { ...canvasState.params, mode: canvasState.mode }
+          const processed = processImage(imageData, width, height, paramsForProcessing) as unknown as Uint8ClampedArray
+          const processedImageData: AppImageData = { data: processed, width, height }
+          const processedCanvas = imageDataToCanvas(processedImageData)
+          const scaledCanvas = scaleCanvas(processedCanvas, canvasState.params.scale)
+          onProcessedCanvas(scaledCanvas)
+          if (canvasRef.current) {
+            const ctx = canvasRef.current.getContext("2d", { alpha: true })!
+            ctx.canvas.width = scaledCanvas.width
+            ctx.canvas.height = scaledCanvas.height
+            ctx.drawImage(scaledCanvas, 0, 0)
+          }
         }
 
         const endTime = performance.now()
@@ -125,6 +132,38 @@ export function Canvas({
       if (processingTimeoutRef.current) clearTimeout(processingTimeoutRef.current)
     }
   }, [canvasState, onProcessedCanvas])
+
+  // Load shader source by mode
+  useEffect(() => {
+    let aborted = false
+    async function load() {
+      try {
+        const mode = canvasState.mode
+        let path: string | null = null
+        if (mode === "threshold") path = "/shaders/threshold.frag"
+        else if (mode === "blue-noise") path = "/shaders/blue-noise.frag"
+        else if (mode === "ascii") path = "/shaders/ascii.frag"
+        else if (mode === "ordered-2x2" || mode === "ordered-4x4" || mode === "ordered-8x8") path = "/shaders/ordered.frag"
+        else if (mode === "floyd-steinberg") path = "/shaders/floyd-steinberg.frag"
+        else if (mode === "atkinson") path = "/shaders/atkinson.frag"
+        else if (mode === "halftone") path = "/shaders/halftone.frag"
+        else if (mode === "cmyk-halftone") path = "/shaders/cmyk-halftone.frag"
+        if (!path) {
+          setShaderSource(null)
+          return
+        }
+        const res = await fetch(path, { cache: "no-store" })
+        const text = await res.text()
+        if (!aborted) setShaderSource(text)
+      } catch {
+        if (!aborted) setShaderSource(null)
+      }
+    }
+    load()
+    return () => {
+      aborted = true
+    }
+  }, [canvasState.mode])
 
   // Avoid flashing the processing UI for quick updates
   useEffect(() => {
