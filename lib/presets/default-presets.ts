@@ -1,0 +1,143 @@
+import type { PresetData, ProcessingParams } from "../types"
+
+const DEFAULT_PARAMS: ProcessingParams = {
+  mode: "ordered-4x4",
+  threshold: 128,
+  brightness: 0,
+  contrast: 0,
+  colorLevels: 4,
+  matrixSize: 4,
+  dotSize: 4,
+  asciiDensity: 1,
+  asciiFont: "block",
+  gradientMap: "",
+  invert: false,
+  grayscale: true,
+  scale: 1,
+  applyToAlpha: false,
+}
+
+export const DEFAULT_PRESETS: PresetData[] = [
+  {
+    id: "classic-dither",
+    name: "Classic Dither",
+    description: "Ordered 4×4 Bayer pattern dithering",
+    params: {
+      ...DEFAULT_PARAMS,
+      mode: "ordered-4x4",
+      colorLevels: 2,
+    },
+    created: Date.now(),
+  },
+  {
+    id: "high-res-dither",
+    name: "High Resolution",
+    description: "Fine 8×8 Bayer pattern for detailed output",
+    params: {
+      ...DEFAULT_PARAMS,
+      mode: "ordered-8x8",
+      colorLevels: 4,
+      matrixSize: 8,
+    },
+    created: Date.now(),
+  },
+  {
+    id: "floyd-steinberg-art",
+    name: "Floyd-Steinberg Art",
+    description: "Classic error diffusion dithering",
+    params: {
+      ...DEFAULT_PARAMS,
+      mode: "floyd-steinberg",
+      colorLevels: 2,
+      brightness: -10,
+    },
+    created: Date.now(),
+  },
+  {
+    id: "retro-gaming",
+    name: "Retro Gaming",
+    description: "2×2 coarse dithering for retro aesthetic",
+    params: {
+      ...DEFAULT_PARAMS,
+      mode: "ordered-2x2",
+      colorLevels: 2,
+      contrast: 15,
+    },
+    created: Date.now(),
+  },
+  {
+    id: "halftone-print",
+    name: "Halftone Print",
+    description: "Magazine halftone dot effect",
+    params: {
+      ...DEFAULT_PARAMS,
+      mode: "halftone",
+      dotSize: 6,
+      colorLevels: 4,
+      brightness: 5,
+    },
+    created: Date.now(),
+  },
+  {
+    id: "cmyk-color",
+    name: "CMYK Color",
+    description: "Color halftone with CMYK channels",
+    params: {
+      ...DEFAULT_PARAMS,
+      mode: "cmyk-halftone",
+      dotSize: 5,
+      grayscale: false,
+      colorLevels: 3,
+    },
+    created: Date.now(),
+  },
+  {
+    id: "ascii-art",
+    name: "ASCII Art",
+    description: "ASCII text art rendering",
+    params: {
+      ...DEFAULT_PARAMS,
+      mode: "ascii",
+      asciiFont: "extended",
+      asciiDensity: 1.2,
+    },
+    created: Date.now(),
+  },
+  {
+    id: "blue-noise",
+    name: "Blue Noise",
+    description: "Poisson disk sampling dithering",
+    params: {
+      ...DEFAULT_PARAMS,
+      mode: "blue-noise",
+      colorLevels: 3,
+    },
+    created: Date.now(),
+  },
+  {
+    id: "high-contrast",
+    name: "High Contrast",
+    description: "Maximum contrast threshold dithering",
+    params: {
+      ...DEFAULT_PARAMS,
+      mode: "threshold",
+      threshold: 128,
+      contrast: 50,
+      brightness: 10,
+    },
+    created: Date.now(),
+  },
+  {
+    id: "artistic-atkinson",
+    name: "Artistic Atkinson",
+    description: "Smooth Atkinson error diffusion",
+    params: {
+      ...DEFAULT_PARAMS,
+      mode: "atkinson",
+      colorLevels: 3,
+      brightness: -5,
+      contrast: 10,
+    },
+    created: Date.now(),
+  },
+]
