@@ -19,16 +19,18 @@ const DEFAULT_PARAMS: ProcessingParams = {
   threshold: 128,
   brightness: 0,
   contrast: 0,
-  colorLevels: 4,
+  colorLevels: 256,
   matrixSize: 4,
   dotSize: 4,
   asciiDensity: 1,
   asciiFont: "block",
   gradientMap: "",
   invert: false,
-  grayscale: true,
+  grayscale: false,
   scale: 1,
   applyToAlpha: false,
+  ditherStrength: 1,
+  intensity: 1,
 }
 
 export function DitherStudio() {
@@ -47,6 +49,43 @@ export function DitherStudio() {
 
   const historyRef = useRef(new HistoryManager<CanvasState>(10))
   const canvasRef = useRef<HTMLDivElement>(null)
+
+  // Load a default image into the canvas on initial mount
+  useEffect(() => {
+    const RAW_DEFAULT_IMAGE_URL =
+      "https://i.pinimg.com/736x/e1/2d/3b/e12d3bdfe3a107b4c068db19d806dd93.jpg"
+    const DEFAULT_IMAGE_URL = `/api/proxy-image?url=${encodeURIComponent(RAW_DEFAULT_IMAGE_URL)}`
+    let isCancelled = false
+    const img = new Image()
+    img.crossOrigin = "anonymous"
+    img.onload = () => {
+      if (isCancelled) return
+      const offscreen = document.createElement("canvas")
+      offscreen.width = img.naturalWidth
+      offscreen.height = img.naturalHeight
+      const ctx = offscreen.getContext("2d")
+      if (!ctx) return
+      ctx.drawImage(img, 0, 0)
+      try {
+        const imageData = ctx.getImageData(0, 0, offscreen.width, offscreen.height)
+        // Reuse existing handler to update state and reset view
+        setZoom(100)
+        setPanX(0)
+        setPanY(0)
+        setCanvasState((prev) => ({
+          ...prev,
+          originalImageData: imageData,
+        }))
+      } catch {
+        // getImageData can fail if CORS is not permitted by the remote server
+        // In that case, we simply skip preloading to avoid breaking the app
+      }
+    }
+    img.src = DEFAULT_IMAGE_URL
+    return () => {
+      isCancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -94,6 +133,7 @@ export function DitherStudio() {
     setCanvasState((prev) => ({
       ...prev,
       mode,
+      params: { ...prev.params, mode },
     }))
   }, [])
 
@@ -142,7 +182,7 @@ export function DitherStudio() {
   const handleLoadPreset = useCallback((params: ProcessingParams, mode: string) => {
     setCanvasState((prev) => ({
       ...prev,
-      params,
+      params: { ...params, mode: mode as DitheringMode },
       mode: mode as DitheringMode,
     }))
   }, [])
@@ -157,7 +197,7 @@ export function DitherStudio() {
       <header className="border-b border-border bg-card px-4 py-2 flex-shrink-0">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-sm font-bold tracking-tighter">DITHR Studio</h1>
+            <h1 className="text-sm font-bold tracking-tighter">DITHRD by <a href="https://github.com/kantcancook" target="_blank" rel="noopener noreferrer" className="text-primary underline ">psyx</a></h1>
           </div>
           <div className="text-xs text-muted-foreground font-mono">
             {canvasState.originalImageData && (

@@ -10,7 +10,7 @@ import { Inter } from 'next/font/google'
 const inter = Inter({ subsets: ['latin'], display: 'swap' })
 
 export const metadata: Metadata = {
-  title: "Dithering Studio - Image & Video Processing",
+  title: "DITHRD - Image & Video Processing",
   description: "Sophisticated image and video dithering and rasterization tool",
   icons: {
     icon: [

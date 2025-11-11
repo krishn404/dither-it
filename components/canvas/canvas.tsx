@@ -3,6 +3,7 @@
 import type React from "react"
 import { useEffect, useRef, useCallback, useState } from "react"
 import type { CanvasState } from "../dither-studio"
+import type { ImageData as AppImageData } from "@/lib/types"
 import { processImage } from "@/lib/algorithms"
 import { imageDataToCanvas, scaleCanvas } from "@/lib/utils/canvas-utils"
 
@@ -32,13 +33,40 @@ export function Canvas({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const [isProcessing, setIsProcessing] = useState(false)
-  const processingTimeoutRef = useRef<NodeJS.Timeout>()
+  const processingTimeoutRef = useRef<number | undefined>(undefined)
 
   const [processingDebounce, setProcessingDebounce] = useState(false)
+  const [showProcessingUI, setShowProcessingUI] = useState(false)
+  const prevOriginalRef = useRef<ImageData | null>(null)
+  const prevModeRef = useRef(canvasState.mode)
+  const prevParamsRef = useRef(canvasState.params)
 
   // Process image when state changes
   useEffect(() => {
     if (!canvasState.originalImageData || !canvasRef.current) return
+
+    const didOriginalChange = canvasState.originalImageData !== prevOriginalRef.current
+    const didModeChange = canvasState.mode !== prevModeRef.current
+    const didParamsChange = JSON.stringify(canvasState.params) !== JSON.stringify(prevParamsRef.current)
+
+    // If a new image was loaded and no algorithm/params changed yet, show the original in full color once
+    if (didOriginalChange && !didModeChange && !didParamsChange) {
+      try {
+        const originalCanvas = imageDataToCanvas(canvasState.originalImageData)
+        const scaledOriginal = scaleCanvas(originalCanvas, canvasState.params.scale)
+        const ctx = canvasRef.current.getContext("2d", { alpha: true })!
+        ctx.canvas.width = scaledOriginal.width
+        ctx.canvas.height = scaledOriginal.height
+        ctx.drawImage(scaledOriginal, 0, 0)
+      } catch {
+        // no-op: if anything fails, we still proceed to processing below
+      }
+      // Update trackers and skip this processing pass
+      prevOriginalRef.current = canvasState.originalImageData
+      prevModeRef.current = canvasState.mode
+      prevParamsRef.current = canvasState.params
+      return
+    }
 
     // Clear existing timeout to debounce rapid changes
     if (processingTimeoutRef.current) {
@@ -47,18 +75,20 @@ export function Canvas({
 
     setProcessingDebounce(true)
 
-    processingTimeoutRef.current = setTimeout(() => {
+    processingTimeoutRef.current = window.setTimeout(() => {
       setIsProcessing(true)
       const startTime = performance.now()
 
       try {
-        const imageData = new Uint8ClampedArray(canvasState.originalImageData!.data)
+        // Use the source pixel buffer for processing
+        const imageData = canvasState.originalImageData!.data
         const width = canvasState.originalImageData!.width
         const height = canvasState.originalImageData!.height
 
-        const processed = processImage(imageData, width, height, canvasState.params)
+        const paramsForProcessing = { ...canvasState.params, mode: canvasState.mode }
+        const processed = processImage(imageData, width, height, paramsForProcessing) as unknown as Uint8ClampedArray
 
-        const processedImageData: ImageData = {
+        const processedImageData: AppImageData = {
           data: processed,
           width,
           height,
@@ -84,6 +114,10 @@ export function Canvas({
       } finally {
         setIsProcessing(false)
         setProcessingDebounce(false)
+        // Update trackers after a processing cycle
+        prevOriginalRef.current = canvasState.originalImageData
+        prevModeRef.current = canvasState.mode
+        prevParamsRef.current = canvasState.params
       }
     }, 50) // Debounce 50ms for smooth real-time updates
 
@@ -91,6 +125,22 @@ export function Canvas({
       if (processingTimeoutRef.current) clearTimeout(processingTimeoutRef.current)
     }
   }, [canvasState, onProcessedCanvas])
+
+  // Avoid flashing the processing UI for quick updates
+  useEffect(() => {
+    let visibilityTimer: ReturnType<typeof setTimeout> | undefined
+    const currentlyProcessing = isProcessing || processingDebounce
+    if (currentlyProcessing) {
+      visibilityTimer = setTimeout(() => {
+        setShowProcessingUI(true)
+      }, 150)
+    } else {
+      setShowProcessingUI(false)
+    }
+    return () => {
+      if (visibilityTimer) clearTimeout(visibilityTimer)
+    }
+  }, [isProcessing, processingDebounce])
 
   // Handle mouse events for before/after slider
   const handleMouseMove = useCallback(
@@ -148,9 +198,6 @@ export function Canvas({
           ref={canvasRef}
           className="block bg-black"
           style={{
-            opacity: isProcessing || processingDebounce ? 0.6 : 1,
-            transition: "opacity 0.1s ease-out",
-            willChange: "opacity",
             imageRendering: "pixelated", // Crisp pixel rendering
           }}
         />
@@ -177,7 +224,7 @@ export function Canvas({
         </div>
       )}
 
-      {(isProcessing || processingDebounce) && (
+      {showProcessingUI && (
         <div className="absolute inset-0 flex items-center justify-center bg-background/40 pointer-events-none backdrop-blur-sm">
           <div className="text-xs text-muted-foreground font-mono tracking-widest">Processing...</div>
         </div>
